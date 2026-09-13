@@ -20,7 +20,7 @@ just uses the app and doesn't want to read a diff.
 
 * 🔢 Scan stuck on "1"
 * 👥 Fixed Manage People and Face Review modules, which were broken by changes in Immich 3.2.0
-* 🛡️ Squashed a bug where "Delete empty people" function could have reached into other accounts (administrators only).
+* 🛡️ Squashed a bug where the "Delete empty people" function could have reached into other accounts on the server.
 
 ## v0.35.0 — 2026-09-10
 
