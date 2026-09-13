@@ -11,30 +11,16 @@ just uses the app and doesn't want to read a diff.
 
 ### ✨ New Features & Enhancements
 
-- 🤝 **Cross-library duplicates.** Find photos that sit in both your library and
-  a partner's — matches Immich can never make on its own, because it only ever
-  looks inside one library at a time.
-- 🎯 **Confidence bands.** Matches land in **Exact**, **Near** or **Review**.
-  Auto-pick handles the first two and leaves the guesses to your eye.
-- 🎛️ **Options rebuilt.** Four collapsible sections instead of one long scroll,
-  plainer wording, and five coloured warning boxes down to one.
-- 🧭 **Clearer toolbar.** "Same library" is now **My library**, it sits up beside
-  **Refresh**, and whichever list you're on is filled blue.
-- ⚡ **Auto-pick moved next to Scan** — the two buttons that actually do
-  something, side by side.
+* 🤝 Find duplicates across partner shares: Identify and action duplicates (you can't delete your partner's photos).
+* 🎯 Confidence bands: Exact / Near / Review, auto-pick skips the guesses
+* 🎛️ Options rebuilt: four collapsible sections, five warning boxes down to one
+* 🧭 Clearer toolbar: Buttons moved around for better usability
 
 ### 🐛 Bug Fixes
 
-- 🔢 **Scan stuck on "1".** It rounded its bookmark down to the nearest second,
-  leaving it just behind the last photo checked. Press **Scan** once after
-  updating and the count clears itself.
-- 👥 **Manage People and Face Review were completely broken** by Immich 3.2.0's
-  new face storage — along with quiet breakage in Albums, Rewind, share links
-  and Workflows.
-- 🛡️ **Delete empty people could have reached into other accounts** on the
-  server, because a person's id is no longer unique server-wide. Now scoped to
-  you, and tested on live data before shipping.
-- 📏 **Refresh** was a few pixels taller than every button around it.
+* 🔢 Scan stuck on "1"
+* 👥 Fixed Manage People and Face Review modules, which were broken by changes in Immich 3.2.0
+* 🛡️ Squashed a bug where "Delete empty people" function could have reached into other accounts (administrators only).
 
 ## v0.35.0 — 2026-09-10
 
