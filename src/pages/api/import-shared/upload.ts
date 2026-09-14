@@ -5,6 +5,7 @@ import { getUserHeaders } from "@/helpers/user.helper";
 import {
   HeadersRecord,
   ensurePowerToolsTag,
+  toIsoInstant,
   tagAssetWithPowerTools,
 } from "./helpers";
 
@@ -113,8 +114,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const assetBlob = new Blob([originalBuffer], { type: contentType });
     const fileName = asset.originalFileName ?? `${params.assetId}.bin`;
 
-    const createdAt = asset.fileCreatedAt ?? asset.localDateTime ?? new Date().toISOString();
-    const modifiedAt = asset.localDateTime ?? asset.fileCreatedAt ?? createdAt;
+    const createdAt = toIsoInstant(asset.fileCreatedAt ?? asset.localDateTime);
+    const modifiedAt = toIsoInstant(asset.localDateTime ?? asset.fileCreatedAt) || createdAt;
 
     const formData = new FormData();
     formData.set("fileCreatedAt", createdAt);

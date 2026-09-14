@@ -5,6 +5,7 @@ import { getUserHeaders } from "@/helpers/user.helper";
 import {
   HeadersRecord,
   ensurePowerToolsTag,
+  toIsoInstant,
   tagAssetWithPowerTools,
   fetchSourceAssetChecksum,
   findExistingAssetIds,
@@ -312,8 +313,8 @@ const uploadAssetBuffer = async (
   const uint8Array = new Uint8Array(payload.buffer.byteLength);
   uint8Array.set(payload.buffer);
   const blob = new Blob([uint8Array.buffer], { type: contentType });
-  const createdAt = asset.fileCreatedAt ?? asset.localDateTime ?? new Date().toISOString();
-  const modifiedAt = asset.localDateTime ?? asset.fileCreatedAt ?? createdAt;
+  const createdAt = toIsoInstant(asset.fileCreatedAt ?? asset.localDateTime);
+  const modifiedAt = toIsoInstant(asset.localDateTime ?? asset.fileCreatedAt) || createdAt;
 
   const formData = new FormData();
   formData.set("fileCreatedAt", createdAt);

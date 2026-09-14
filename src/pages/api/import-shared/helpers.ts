@@ -200,6 +200,27 @@ export interface DownloadedAssetPayload {
   contentType: string | null;
 }
 
+/**
+ * A timestamp Immich 3.x will accept.
+ *
+ * Its upload DTO now demands a full ISO 8601 datetime *with* a zone — `Z` or
+ * `±HH:MM`. Shared-link responses hand back naive values like
+ * "2026-08-14T18:39:58.74", which older Immich took and 3.2.0 rejects with
+ * "expected ISO 8601 datetime string, received string", failing every upload.
+ *
+ * A bare value is read as UTC, which is what the `fileCreatedAt` column means;
+ * anything unparseable falls back to now, because a photo landing with the
+ * wrong date beats a photo not landing.
+ */
+export const toIsoInstant = (value: string | null | undefined): string => {
+  if (!value) return new Date().toISOString();
+  const trimmed = value.trim();
+  // Already zoned? Trust it, but round-trip so the format is canonical.
+  const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed) ? trimmed : `${trimmed}Z`;
+  const parsed = new Date(zoned);
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+};
+
 export const uploadAssetBuffer = async (
   asset: SharedAssetPayload,
   payload: DownloadedAssetPayload,
@@ -213,8 +234,8 @@ export const uploadAssetBuffer = async (
   const uint8Array = new Uint8Array(payload.buffer.byteLength);
   uint8Array.set(payload.buffer);
   const blob = new Blob([uint8Array.buffer], { type: contentType });
-  const createdAt = asset.fileCreatedAt ?? asset.localDateTime ?? new Date().toISOString();
-  const modifiedAt = asset.localDateTime ?? asset.fileCreatedAt ?? createdAt;
+  const createdAt = toIsoInstant(asset.fileCreatedAt ?? asset.localDateTime);
+  const modifiedAt = toIsoInstant(asset.localDateTime ?? asset.fileCreatedAt) || createdAt;
 
   const formData = new FormData();
   formData.set("fileCreatedAt", createdAt);
