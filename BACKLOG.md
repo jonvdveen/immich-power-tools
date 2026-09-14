@@ -306,7 +306,18 @@ Implementation notes worth keeping:
   swap-on-conflict logic), `src/components/cull/ShortcutSettings.tsx`
   (remap dialog).
 
-## Face Review (`/face-review`)
+## Face Review — merged into Manage People in v0.37.0 (`/`)
+
+- **Merged 2026-09-14.** The landing grid is gone; `/face-review` is a
+  redirect to `/` that carries `?filter=` across, and `/face-review/[personId]`
+  (the actual review workspace) is unchanged. Notes below predate the merge and
+  still describe the workspace correctly.
+- **Upstream impact, unassessed.** PRs #309→#312 are still awaiting review and
+  describe Face Review as its own module with its own landing page. If they are
+  ever merged, this fork's merge has to be reconciled with them — or offered
+  upstream as a follow-up. Decide before rebasing on anything upstream.
+
+### Pre-merge notes (the review workspace)
 
 - Stable, deployed, 10 user-requested UX enhancements applied 2026-07-05
   (search, scan-results diff, tab-bar layout, single Select mode, cluster
@@ -334,6 +345,35 @@ Implementation notes worth keeping:
   thumbnail at all (79 others have a null faceAssetId but still render via
   an old thumbnailPath — false positives, not this bug); repaired directly
   via the Immich API before the code fix landed.
+
+## Import Shared (`/assets/import-shared`)
+
+- **First successful run 2026-09-14**, on Stephanie's account: one asset from
+  an Immich shared link, downloaded, uploaded, tagged. Before that the module
+  had never been exercised on this stack at all (`import_jobs` was empty), so
+  treat anything not listed here as still untested — Ente and Nextcloud
+  sources, multi-asset jobs, album creation, and resume/retry.
+
+- **IMPORT-1 — the API-key gate checks existence, not validity.**
+  `import-shared.tsx` shows ApiKeyGate only when no key is *stored*. A stored
+  key that Immich has since deleted passes the gate, the page looks healthy,
+  and every upload 401s inside the background job with nothing on screen. This
+  is exactly how the 2026-09-14 debugging session started. Validate the key
+  (any authenticated GET) rather than checking for a non-empty string.
+
+- **IMPORT-2 — Jonathan's stored import key is orphaned.** app.db holds a
+  secret under his owner id; Immich has no api_key named "Power Tools Import
+  Key" for him. Imports from that account will fail the silent way described
+  in IMPORT-1 until he presses regenerate. Stephanie's was regenerated
+  2026-09-14 and works.
+
+- **`fileType` is dead weight in the upload.** `uploadAssetBuffer` sets a
+  `fileType` form field that is not in Immich 3.2.0's `AssetMediaCreateDto`.
+  Proven harmless — the validation pipe strips unknown fields rather than
+  rejecting them (probed: a bogus field behaves identically, while a malformed
+  known field 400s, so the pipe is definitely running). Remove it whenever the
+  module is next touched; left alone during the tag work to avoid changing two
+  things at once in a module with no test coverage.
 
 ## Tag Manager (new tag tree editor, `/tags`)
 

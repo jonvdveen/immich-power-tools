@@ -7,6 +7,20 @@ entry links to the commit history.
 Every release from here on gets an entry here, written for someone who
 just uses the app and doesn't want to read a diff.
 
+## v0.37.0 — 2026-09-14
+
+### ✨ New Features & Enhancements
+
+* 👥 Manage People and Face Review are now one screen — the same card grid you already had, and clicking a face opens the full review tools.
+* 🔍 Filter people by Named, Unnamed, Hidden, Strangers or Pre-birth faces, or narrow to people with more (or fewer) than a set number of faces.
+* 🏷️ Choose which tag goes on the photos you import: pick one of yours, type a new name, or leave it blank for no tag.
+* 🧭 Manage People now lives under Tools, and De-Duplicator sits above Empty Videos.
+
+### 🐛 Bug Fixes
+
+* 📅 Fixed imports failing completely. Immich 3.2 started rejecting the date format that was being sent with every photo.
+* 🔢 Fixed the people list, which always thought there were exactly 10 people no matter how many there were.
+
 ## v0.36.0 — 2026-09-12
 
 ### ✨ New Features & Enhancements
