@@ -1,4 +1,4 @@
-import React, { FormEvent, useEffect, useRef, useState } from "react";
+import React, { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Calendar,
@@ -23,11 +23,11 @@ import Header from "@/components/shared/Header";
 import ApiKeyGate from "@/components/shared/ApiKeyGate";
 
 import { IMPORT_PERMISSIONS } from "@/config/permissions";
+import { Autocomplete } from "@/components/ui/autocomplete";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -42,6 +42,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { listAlbums } from "@/handlers/api/album.handler";
+import { listTags } from "@/handlers/api/tag.handler";
 import { importShared } from "@/handlers/api/import-shared.handler";
 import { createImportJob, getImportJob, listImportJobs } from "@/handlers/api/import-jobs.handler";
 import ImportJobDetailDialog from "@/components/import/ImportJobDetailDialog";
@@ -160,7 +161,21 @@ export default function ImportSharedPage() {
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [jobProgress, setJobProgress] = useState<{ uploaded: number; skipped: number; failed: number; total: number } | null>(null);
-  const [tagAssets, setTagAssets] = useState(true);
+  // Empty means "don't tag". A name that doesn't exist yet is created on
+  // import, so this doubles as "make me a tag for this batch".
+  const [tagName, setTagName] = useState("");
+
+  /** Suggest the tags you already have. `value` is the full path, so a nested
+   *  tag reads "Family/Grandma" — and typing that path back creates the same
+   *  nesting, because Immich's tag upsert takes a path. */
+  const loadTagOptions = useCallback(async (input: string) => {
+    const { tags } = await listTags();
+    const needle = input.trim().toLowerCase();
+    return tags
+      .filter((tag) => !needle || tag.value.toLowerCase().includes(needle))
+      .slice(0, 20)
+      .map((tag) => ({ label: tag.value, value: tag.id }));
+  }, []);
   const [detailJobId, setDetailJobId] = useState<string | null>(null);
 
   const [hasImportApiKey, setHasImportApiKey] = useState<boolean | null>(null);
@@ -431,7 +446,7 @@ export default function ImportSharedPage() {
         platform: sharedData.platform,
         url: sharedData.origin,
         urlConfig,
-        importData: { albumOptions, tagAssets },
+        importData: { albumOptions, tagName: tagName.trim() },
         assets: uploadableAssets.map((asset) => ({
           id: asset.id,
           originalFileName: asset.originalFileName,
@@ -881,19 +896,21 @@ export default function ImportSharedPage() {
                   </Select>
                 )}
 
-                {/* Tag checkbox */}
+                {/* Tag to apply. Was a checkbox for a hardcoded
+                    "immich-power-tools" tag; now you name it, and leaving it
+                    blank means nothing gets tagged. */}
                 <div className="flex items-center gap-1.5">
-                  <Checkbox
-                    id="tag-assets-bar"
-                    checked={tagAssets}
-                    onCheckedChange={(checked) => setTagAssets(!!checked)}
+                  <Tag className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  <Autocomplete
+                    value={tagName}
+                    onChange={(e) => setTagName(e.target.value)}
+                    onOptionSelect={(option) => setTagName(option.label)}
+                    loadOptions={loadTagOptions}
+                    placeholder="Tag (optional)"
                     disabled={importAllLoading}
-                    className="h-3.5 w-3.5"
+                    className="h-8 w-44 text-sm"
+                    title="Every imported photo gets this tag. Pick one of yours, or type a new name to create it. Leave blank for no tag."
                   />
-                  <Label htmlFor="tag-assets-bar" className="text-xs text-muted-foreground cursor-pointer whitespace-nowrap">
-                    <Tag className="h-3 w-3 inline mr-0.5 -mt-px" />
-                    Tag
-                  </Label>
                 </div>
 
                 {/* Spacer */}

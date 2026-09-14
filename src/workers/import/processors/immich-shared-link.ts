@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { appDb } from "@/db";
 import { importJobItems } from "@/db/schema";
 import {
-  ensurePowerToolsTag,
+  resolveImportTagId,
   HeadersRecord,
   parseFileNameFromDisposition,
   createImmichAlbum,
@@ -91,16 +91,13 @@ export class ImmichSharedLinkProcessor implements ImportProcessor {
     const importDataPatch: Record<string, unknown> = {};
     if (albumId) importDataPatch.albumId = albumId;
 
-    // Tag assets with "immich-power-tools" if enabled
-    const tagAssets = importData.tagAssets !== false; // default true for backwards compat
-    if (tagAssets) {
-      try {
-        const tag = await ensurePowerToolsTag({ ...context.headers, "Content-Type": "application/json" } as HeadersRecord);
-        importDataPatch.tagId = tag.id;
-      } catch (err) {
-        console.warn("[ImmichSharedLinkProcessor] Failed to create power-tools tag, skipping tagging", err);
-      }
-    }
+    // Whatever tag the user named on the import screen, if any.
+    const tagId = await resolveImportTagId(
+      importData,
+      { ...context.headers, "Content-Type": "application/json" } as HeadersRecord,
+      "[ImmichSharedLinkProcessor]"
+    );
+    if (tagId) importDataPatch.tagId = tagId;
 
     return { skipAssetIds, albumId, importDataPatch };
   }

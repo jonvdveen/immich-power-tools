@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { appDb } from "@/db";
 import { importJobItems } from "@/db/schema";
 import {
-  ensurePowerToolsTag,
+  resolveImportTagId,
   HeadersRecord,
   createImmichAlbum,
   addAssetToAlbum,
@@ -93,15 +93,8 @@ export class NextcloudSharedLinkProcessor implements ImportProcessor {
     const importDataPatch: Record<string, unknown> = {};
     if (albumId) importDataPatch.albumId = albumId;
 
-    const tagAssets = importData.tagAssets !== false;
-    if (tagAssets) {
-      try {
-        const tag = await ensurePowerToolsTag(jsonHeaders);
-        importDataPatch.tagId = tag.id;
-      } catch (err) {
-        console.warn("[NextcloudProcessor] Failed to create power-tools tag, skipping tagging", err);
-      }
-    }
+    const tagId = await resolveImportTagId(importData, jsonHeaders, "[NextcloudProcessor]");
+    if (tagId) importDataPatch.tagId = tagId;
 
     return { skipAssetIds, albumId, importDataPatch };
   }

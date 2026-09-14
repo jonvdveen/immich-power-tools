@@ -10,35 +10,66 @@ interface ImmichTagResponse {
   name: string;
 }
 
-export const ensurePowerToolsTag = async (headers: HeadersRecord) => {
-  const listResponse = await fetch(`${ENV.IMMICH_URL}/api/tags`, {
-    headers,
+/**
+ * Resolve a tag name to a tag, creating it if it doesn't exist yet.
+ *
+ * `PUT /tags` is Immich's upsert. `POST /tags` 400s when the name already
+ * exists — the common case on every import after the first — and it rejects
+ * "/" in a name, so it can't address a nested tag either. The upsert does
+ * both, and takes a full path like "Imported/Grandma".
+ */
+export const ensureTagByName = async (name: string, headers: HeadersRecord) => {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error("A tag name is required");
+
+  const response = await fetch(`${ENV.IMMICH_URL}/api/tags`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ tags: [trimmed] }),
   });
-
-  if (!listResponse.ok) {
-    throw new Error("Failed to fetch tags from Immich instance");
+  if (!response.ok) {
+    throw new Error(`Failed to create or find the tag "${trimmed}"`);
   }
+  const tags = (await response.json()) as ImmichTagResponse[];
+  const tag = tags?.[0];
+  if (!tag?.id) throw new Error(`Immich returned no tag for "${trimmed}"`);
+  return tag;
+};
 
-  const tags = (await listResponse.json()) as ImmichTagResponse[];
-  const existing = tags.find((tag) => tag.name === POWER_TOOLS_TAG_NAME);
-  if (existing) {
-    return existing;
+/** The fixed tag the legacy synchronous upload routes still apply. */
+export const ensurePowerToolsTag = (headers: HeadersRecord) =>
+  ensureTagByName(POWER_TOOLS_TAG_NAME, headers);
+
+/**
+ * The tag to put on everything in this import, or null for none.
+ *
+ * `tagName` is what the page sends now: a name the user typed, empty meaning
+ * "don't tag". Jobs queued before that field existed carry `tagAssets`
+ * instead, where true meant the hardcoded immich-power-tools tag — still
+ * honoured, so a job queued across an upgrade does what was actually asked.
+ *
+ * A failure here is logged, not thrown: an untagged photo is a far better
+ * outcome than an import that stops partway.
+ */
+export const resolveImportTagId = async (
+  importData: Record<string, unknown>,
+  headers: HeadersRecord,
+  logPrefix: string
+): Promise<string | null> => {
+  const name =
+    typeof importData.tagName === "string"
+      ? importData.tagName.trim()
+      : importData.tagAssets !== false
+        ? POWER_TOOLS_TAG_NAME
+        : "";
+  if (!name) return null;
+
+  try {
+    return (await ensureTagByName(name, headers)).id;
+  } catch (err) {
+    console.warn(`${logPrefix} Could not create or find the tag "${name}"; importing untagged`, err);
+    return null;
   }
-
-  const createResponse = await fetch(`${ENV.IMMICH_URL}/api/tags`, {
-    method: "POST",
-    headers: {
-      ...headers,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ name: POWER_TOOLS_TAG_NAME }),
-  });
-
-  if (!createResponse.ok) {
-    throw new Error("Failed to create immich-power-tools tag");
-  }
-
-  return (await createResponse.json()) as ImmichTagResponse;
 };
 
 export const inferAssetTypeFromName = (fileName: string): "IMAGE" | "VIDEO" => {
