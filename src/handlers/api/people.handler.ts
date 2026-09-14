@@ -3,15 +3,26 @@ import { cleanUpPerson } from "@/helpers/person.helper";
 import API from "@/lib/api"
 import { IPeopleListResponse, IPerson } from "@/types/person"
 
-type ISortField = "assetCount" | "updatedAt" | "createdAt";
+type ISortField = "assetCount" | "faceCount" | "name" | "updatedAt" | "createdAt";
+
+/** The merged people grid's filters. "all" excludes hidden people — hidden is
+ *  its own choice, and a person hidden on purpose should stay that way. */
+export type IPeopleFilter = "all" | "named" | "unnamed" | "strangers" | "hidden" | "prebirth";
 
 export interface IPersonListFilters {
   page: number | string;
   perPage?: number;
   minimumAssetCount?: number;
+  /** Upper bound on the count — faces on the ?filter= branch, assets on the legacy one. */
   maximumAssetCount?: number;
   sort?: ISortField;
   sortOrder?: "asc" | "desc";
+  /** Present = the merged grid's query. Absent = the legacy type/visibility one. */
+  filter?: IPeopleFilter;
+  /** Face-count bound on the merged grid: "gt" = more than, "lt" = fewer than.
+   *  Both are needed — an op with no `count` does nothing. */
+  countOp?: "gt" | "lt";
+  count?: number | string;
   type?: string;
   query?: string;
   visibility?: "all" | "visible" | "hidden";

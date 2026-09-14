@@ -370,6 +370,129 @@ export async function getPeopleWithCounts(
   }));
 }
 
+/**
+ * The merged people grid (Manage People).
+ *
+ * `getPeopleWithCounts` above answers "who is there to review" for the whole
+ * account at once. This answers the same question a page at a time, with the
+ * search, sort and paging the grid needs, and with BOTH counts:
+ *
+ *   face_count  = visible faces on live assets. What the review work is
+ *                 measured in, and the default sort.
+ *   asset_count = distinct photos those faces sit on. Not shown on the card --
+ *                 it is equal to face_count for all but a handful of people
+ *                 (measured: 1,125 of 1,146 on this library), so printing both
+ *                 was two identical numbers side by side. Still returned: it
+ *                 is part of IPerson, which the legacy callers of this
+ *                 endpoint rely on.
+ *
+ * Note "all" means every person EXCEPT hidden ones; hidden is its own filter.
+ * That is Face Review's meaning, not the old Manage People visibility=all,
+ * which included them. A hidden person is hidden on purpose.
+ */
+export interface IPeopleListParams {
+  filter: IFaceReviewPeopleFilter;
+  /** Case-insensitive substring of the name. */
+  search?: string;
+  /** Strict bounds on face count. Absent = no bound; 0 IS a meaningful value
+   *  ("more than 0 faces" is how you find the people who have any at all), so
+   *  these are checked for presence, not truthiness. */
+  minFaceCount?: number;
+  maxFaceCount?: number;
+  sort?: "faceCount" | "assetCount" | "name" | "updatedAt";
+  sortOrder?: "asc" | "desc";
+  page?: number;
+  perPage?: number;
+}
+
+export interface IPeopleListRow {
+  id: string;
+  name: string;
+  birthDate: string | null;
+  isHidden: boolean;
+  updatedAt: string | null;
+  faceCount: number;
+  assetCount: number;
+}
+
+export async function getPeopleForList(
+  ownerId: string,
+  params: IPeopleListParams
+): Promise<{ people: IPeopleListRow[]; total: number }> {
+  const { filter, search, minFaceCount, maxFaceCount, sort = "faceCount", sortOrder = "desc" } = params;
+  const page = Math.max(1, params.page ?? 1);
+  const perPage = Math.min(500, Math.max(1, params.perPage ?? 60));
+
+  const nameFilter =
+    filter === "named"
+      ? sql`AND p.name <> '' AND p.name NOT LIKE ${STRANGER_PREFIXES[0] + "%"} AND p.name NOT LIKE ${STRANGER_PREFIXES[1] + "%"}`
+      : filter === "unnamed" ? sql`AND p.name = ''`
+      : filter === "strangers"
+      ? sql`AND (p.name LIKE ${STRANGER_PREFIXES[0] + "%"} OR p.name LIKE ${STRANGER_PREFIXES[1] + "%"})`
+      : sql``;
+  const hiddenFilter = filter === "hidden" ? sql`AND p."isHidden" = true` : sql`AND p."isHidden" = false`;
+  const prebirthJoin =
+    filter === "prebirth"
+      ? sql`AND p."birthDate" IS NOT NULL AND COALESCE(a."localDateTime", a."fileCreatedAt")::date < p."birthDate"`
+      : sql``;
+  const searchFilter = search?.trim()
+    ? sql`AND p.name ILIKE ${"%" + search.trim() + "%"}`
+    : sql``;
+
+  const having = [];
+  // Under prebirth the asset join is already narrowed to pre-birth photos, so
+  // people with none of them fall out rather than showing as zero.
+  if (filter === "prebirth") having.push(sql`COUNT(a.id) > 0`);
+  if (minFaceCount !== undefined) having.push(sql`COUNT(a.id) > ${minFaceCount}`);
+  if (maxFaceCount !== undefined) having.push(sql`COUNT(a.id) < ${maxFaceCount}`);
+  const havingClause = having.length ? sql`HAVING ${sql.join(having, sql` AND `)}` : sql``;
+
+  const dir = sortOrder === "asc" ? sql`ASC` : sql`DESC`;
+  // Every sort ends on a stable tiebreak: without one, two pages of equal-count
+  // people can repeat or skip rows as Postgres is free to reorder ties.
+  const orderBy =
+    sort === "name" ? sql`LOWER(name) ${dir}, id ASC`
+      : sort === "assetCount" ? sql`asset_count ${dir}, LOWER(name) ASC, id ASC`
+      : sort === "updatedAt" ? sql`updated_at ${dir} NULLS LAST, LOWER(name) ASC, id ASC`
+      : sql`face_count ${dir}, LOWER(name) ASC, id ASC`;
+
+  const { rows } = await db.execute(sql`
+    WITH counted AS (
+      SELECT p."personGroupId"::text AS id, p.name, p."birthDate" AS birth_date,
+             p."isHidden" AS is_hidden, p."updatedAt" AS updated_at,
+             COUNT(a.id)::int          AS face_count,
+             COUNT(DISTINCT a.id)::int AS asset_count
+        FROM person p
+        LEFT JOIN asset_face af
+          ON af."personGroupId" = p."personGroupId" AND af."isVisible" = true AND af."deletedAt" IS NULL
+        LEFT JOIN asset a
+          ON a.id = af."assetId" AND a."deletedAt" IS NULL AND ${VIEWABLE} ${prebirthJoin}
+       WHERE p."ownerId" = ${ownerId} ${nameFilter} ${hiddenFilter} ${searchFilter}
+       GROUP BY p."ownerId", p."personGroupId"
+       ${havingClause}
+    )
+    -- The window runs before LIMIT, so one round trip returns the page and the
+    -- size of the whole result set. The old endpoint hardcoded total: 10.
+    SELECT counted.*, COUNT(*) OVER ()::int AS total
+      FROM counted
+     ORDER BY ${orderBy}
+     LIMIT ${perPage} OFFSET ${(page - 1) * perPage}
+  `);
+
+  return {
+    total: rows.length ? +(rows[0] as any).total : 0,
+    people: rows.map((r: any) => ({
+      id: r.id,
+      name: (r.name || "").trim(),
+      birthDate: toDateStr(r.birth_date),
+      isHidden: !!r.is_hidden,
+      updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
+      faceCount: +r.face_count,
+      assetCount: +r.asset_count,
+    })),
+  };
+}
+
 /** Autocomplete source + name resolution: the owner's REAL-named people. */
 export async function getNamedPeople(ownerId: string): Promise<{ id: string; name: string }[]> {
   const { rows } = await db.execute(sql`

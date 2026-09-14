@@ -1,6 +1,7 @@
 // Next.js API route support: https://nextjs.org/docs/api-routes/introduction
 import { db } from "@/config/db";
 import { getCurrentUser } from "@/handlers/serverUtils/user.utils";
+import { getPeopleForList, IFaceReviewPeopleFilter, IPeopleListParams } from "@/lib/face-review/queries";
 import { assetFaces, assets, exif, person } from "@/schema";
 import {
   and,
@@ -31,6 +32,25 @@ interface IQuery {
   query: string;
   visibility: "all" | "visible" | "hidden";
 }
+
+const REVIEW_FILTERS: IFaceReviewPeopleFilter[] = [
+  "all", "named", "unnamed", "strangers", "hidden", "prebirth",
+];
+const SORTS: NonNullable<IPeopleListParams["sort"]>[] = [
+  "faceCount", "assetCount", "name", "updatedAt",
+];
+
+/**
+ * Two shapes share this endpoint.
+ *
+ * `?filter=` is the merged people grid: Face Review's six filters, both
+ * counts, a real total. Anything else falls through to the original
+ * `type`/`visibility` query, which the workflow condition editor, the shared
+ * people dropdown and Find Assets still call. Those three are left on the old
+ * path deliberately — the two filter vocabularies disagree about what "all"
+ * means (see getPeopleForList), and quietly changing what a workflow's person
+ * picker lists is not a UI change worth making by accident.
+ */
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
@@ -48,6 +68,27 @@ export default async function handler(
     } = req.query as any as IQuery;
 
     const currentUser = await getCurrentUser(req);
+
+    const requestedFilter = req.query.filter as IFaceReviewPeopleFilter | undefined;
+    if (requestedFilter && REVIEW_FILTERS.includes(requestedFilter)) {
+      const requestedSort = req.query.sort as IPeopleListParams["sort"];
+      // "more than N" / "fewer than N" faces. Presence-checked rather than
+      // truthy-checked: "more than 0" is a real query.
+      const countOp = req.query.countOp === "gt" || req.query.countOp === "lt" ? req.query.countOp : null;
+      const rawCount = Number(req.query.count);
+      const bound = countOp && Number.isFinite(rawCount) && rawCount >= 0 ? Math.floor(rawCount) : undefined;
+      const { people, total } = await getPeopleForList(currentUser.id, {
+        filter: requestedFilter,
+        search: typeof req.query.query === "string" ? req.query.query : undefined,
+        minFaceCount: countOp === "gt" ? bound : undefined,
+        maxFaceCount: countOp === "lt" ? bound : undefined,
+        sort: requestedSort && SORTS.includes(requestedSort) ? requestedSort : "faceCount",
+        sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
+        page: Number(page) || 1,
+        perPage: Number(perPage) || 60,
+      });
+      return res.status(200).json({ people, total });
+    }
 
     const maximumAssetCount = !maxValue || maxValue <= 0 ? 1000000 : maxValue;
 
@@ -93,7 +134,9 @@ export default async function handler(
 
     return res.status(200).json({
       people,
-      total: 10,
+      // Legacy callers ignore this; the merged grid uses the ?filter= branch
+      // above, which returns the real count.
+      total: people.length,
     });
   } catch (error: any) {
     res.status(500).json({

@@ -1,6 +1,8 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/router";
 
 import { CandidateClustersView, OwnClustersView } from "@/components/face-review/ClusterViews";
@@ -61,6 +63,15 @@ export default function FaceReviewPersonPage() {
       <Header
         leftComponent={
           <div className="flex items-center gap-2">
+            {/* The only way in is now the Manage People grid, so there has to be
+                a way back to it — and back to the filter they were working. */}
+            <Link
+              href={returnFilter ? `/?filter=${encodeURIComponent(returnFilter)}` : "/"}
+              className="mr-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              title="Back to Manage People"
+            >
+              <ArrowLeft size={16} />
+            </Link>
             <Image
               src={PERSON_THUBNAIL_PATH(personId)}
               alt={person?.name || "person"}

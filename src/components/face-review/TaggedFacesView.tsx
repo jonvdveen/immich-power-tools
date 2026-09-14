@@ -148,8 +148,9 @@ export default function TaggedFacesView({
         toast.success("Merged. This person no longer exists on their own.");
         // Preserve whatever list filter the user came from (e.g. "unnamed
         // only") — this used to hardcode the default-filter URL, silently
-        // dropping the user back into "Named people" mid-review.
-        const backHref = returnFilter ? `/face-review?filter=${encodeURIComponent(returnFilter)}` : "/face-review";
+        // dropping the user back into "Named people" mid-review. The list is
+        // Manage People now; /face-review only redirects there.
+        const backHref = returnFilter ? `/?filter=${encodeURIComponent(returnFilter)}` : "/";
         setTimeout(() => (window.location.href = backHref), 900);
       } else {
         const res = await strangerAll(personId);

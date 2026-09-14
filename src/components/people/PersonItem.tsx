@@ -5,7 +5,7 @@ import { PersonMergeDropdown } from "./PersonMergeDropdown";
 import PersonBirthdayCell from "./PersonBirthdayCell";
 import clsx from "clsx";
 import Link from "next/link";
-import { ArrowUpRight, Eye, EyeOff, GitMerge, Info, MoreHorizontal, Share2 } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff, GitMerge, Info, MoreHorizontal, ScanFace, Share2 } from "lucide-react";
 import { useConfig } from "@/contexts/ConfigContext";
 import { useToast } from "../ui/use-toast";
 import ShareAssetsTrigger from "../shared/ShareAssetsTrigger";
@@ -23,9 +23,16 @@ import {
 interface IProps {
   person: IPerson;
   onRemove: (person: IPerson) => void;
+  /** The grid filter in force, carried into review so "back" and a whole-person
+   *  merge return to the list the user was actually working, not the default. */
+  returnFilter?: string;
+  /** Colour the "Unknown" placeholder so unnamed people stand out. Only true in
+   *  the mixed views — in the Unnamed view every card is unnamed, and colouring
+   *  all of them says nothing. */
+  highlightUnnamed?: boolean;
 }
 
-export default function PersonItem({ person, onRemove }: IProps) {
+export default function PersonItem({ person, onRemove, returnFilter, highlightUnnamed }: IProps) {
   const { exImmichUrl } = useConfig();
   const { toast } = useToast();
   const [editMode, setEditMode] = useState(false);
@@ -33,6 +40,13 @@ export default function PersonItem({ person, onRemove }: IProps) {
   const [formData, setFormData] = useState(person);
   const selectedPerson = useRef<AutocompleteOption | null>(null);
   const mergeDialogRef = useRef<IAlertDialogActions>(null);
+
+  const reviewHref = returnFilter
+    ? `/face-review/${person.id}?returnFilter=${encodeURIComponent(returnFilter)}`
+    : `/face-review/${person.id}`;
+  // faceCount only comes back on the merged grid's query; fall back to the
+  // asset count so the card still says something on the legacy path.
+  const faces = person.faceCount ?? person.assetCount;
 
   const handleEdit = () => {
     if (formData.name && formData.name !== person.name) {
@@ -75,28 +89,34 @@ export default function PersonItem({ person, onRemove }: IProps) {
         }
       )}
     >
-      {/* Image area */}
+      {/* Image area. The photo itself is the way into review — the single most
+          common thing to do with a person here. Everything else on the card
+          (rename, birthday, hide, merge) sits outside the link so it still
+          works with one click. */}
       <div className="relative aspect-square w-full overflow-hidden bg-muted">
-        {person.thumbnailPath ? (
-          <img
-            src={person.thumbnailPath}
-            alt={formData.name || "Unknown"}
-            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-muted">
-            <span className="text-4xl text-muted-foreground/30 font-light select-none">?</span>
-          </div>
-        )}
+        <Link href={reviewHref} className="block h-full w-full" title={`Review ${formData.name || "this person"}'s faces`}>
+          {person.thumbnailPath ? (
+            <img
+              src={person.thumbnailPath}
+              alt={formData.name || "Unknown"}
+              className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-muted">
+              <span className="text-4xl text-muted-foreground/30 font-light select-none">?</span>
+            </div>
+          )}
+        </Link>
 
         {/* Gradient overlay — always visible at bottom */}
         <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />
 
-        {/* Asset count — bottom-left of image */}
+        {/* Face count — bottom-left of image. The number that says how much
+            review work is here, and what the list sorts by. */}
         <div className="absolute bottom-1.5 left-2 pointer-events-none">
           <span className="text-[10px] font-medium text-white/80 tabular-nums">
             {formData.isHidden && <span className="mr-0.5 opacity-70">Hidden ·</span>}
-            {person.assetCount}
+            {faces.toLocaleString()} face{faces === 1 ? "" : "s"}
           </span>
         </div>
 
@@ -109,6 +129,12 @@ export default function PersonItem({ person, onRemove }: IProps) {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={4} className="min-w-[160px]">
+              <DropdownMenuItem asChild>
+                <Link href={reviewHref} className="gap-2">
+                  <ScanFace className="h-3.5 w-3.5" />
+                  Review faces
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href={`/people/${person.id}`} className="gap-2">
                   <Info className="h-3.5 w-3.5" />
@@ -166,7 +192,16 @@ export default function PersonItem({ person, onRemove }: IProps) {
             title={formData.name || "Click to set name"}
           >
             {formData.name || (
-              <span className="text-muted-foreground/50 font-normal italic text-[11px]">Unknown</span>
+              <span
+                className={clsx(
+                  "font-normal italic text-[11px]",
+                  highlightUnnamed
+                    ? "text-red-400 dark:text-red-400/90"
+                    : "text-muted-foreground/50"
+                )}
+              >
+                Unknown
+              </span>
             )}
           </button>
         ) : (

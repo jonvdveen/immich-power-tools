@@ -17,7 +17,6 @@ export const sidebarGroups: SidebarGroup[] = [
     label: "Library",
     items: [
       { title: "Find Assets", link: "/find", icon: <Search className="h-4 w-4" /> },
-      { title: "Manage People", link: "/", icon: <User className="h-4 w-4" /> },
       { title: "Manage Albums", link: "/albums", icon: <GalleryHorizontal className="h-4 w-4" /> },
       { title: "Analytics", link: "/analytics/exif", icon: <ImageIcon className="h-4 w-4" /> },
     ],
@@ -25,7 +24,9 @@ export const sidebarGroups: SidebarGroup[] = [
   {
     label: "Tools",
     items: [
-      { title: "Face Review", link: "/face-review", icon: <ScanFace className="h-4 w-4" />, badge: "Beta" },
+      // Manage People absorbed Face Review: same page, same route (/), but it
+      // is a face-work tool rather than a browser, so it sits here.
+      { title: "Manage People", link: "/", icon: <ScanFace className="h-4 w-4" />, badge: "Beta" },
       { title: "Rate & Cull", link: "/assets/cull", icon: <Star className="h-4 w-4" />, badge: "Beta" },
       { title: "Tag Manager", link: "/tags", icon: <Tags className="h-4 w-4" />, badge: "Beta" },
       { title: "GPS Manager", link: "/assets/location-manager", icon: <MapPin className="h-4 w-4" />, badge: "Beta" },
@@ -33,8 +34,8 @@ export const sidebarGroups: SidebarGroup[] = [
       // page still exists at /assets/missing-locations for old bookmarks,
       // and keeping the code avoids upstream-merge conflicts.
       // { title: "Missing Locations", link: "/assets/missing-locations", icon: <MapPinX className="h-4 w-4" /> },
-      { title: "Empty Videos", link: "/assets/empty-videos", icon: <Video className="h-4 w-4" /> },
       { title: "De-Duplicator", link: "/assets/de-duplicator", icon: <CopyCheck className="h-4 w-4" />, badge: "New" },
+      { title: "Empty Videos", link: "/assets/empty-videos", icon: <Video className="h-4 w-4" /> },
       { title: "Orphan Finder", link: "/assets/orphan-finder", icon: <PackageSearch className="h-4 w-4" /> },
       { title: "Potential Albums", link: "/albums/potential-albums", icon: <GalleryVerticalEnd className="h-4 w-4" /> },
     ],
