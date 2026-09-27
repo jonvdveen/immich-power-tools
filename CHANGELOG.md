@@ -7,6 +7,23 @@ entry links to the commit history.
 Every release from here on gets an entry here, written for someone who
 just uses the app and doesn't want to read a diff.
 
+## v0.38.0 — 2026-09-26
+
+### ✨ New Features & Enhancements
+
+* 🔍 New **Image Info** screen under Library: everything Immich knows about one photo — camera settings, location, faces, tags, text found in the image, look-alikes and a colour histogram, all on one page.
+* 🖼️ Browse your whole library to pick a photo, month by month, with the date slider on the right — a hundred thousand photos scroll as smoothly as ten, because only what's on screen is ever loaded.
+* ⌨️ Move through that timeline from the keyboard: arrows for a row, Shift+arrows for a month, Page Up/Down, Home and End.
+* 📐 New workflow condition **Shape**: match portrait, landscape, square or panoramic photos, a named ratio like 16:9, or your own range.
+* 👥 New workflow condition **People Count**: filter by how many people are in a photo, counting anyone you named by hand as well as the ones Immich found.
+* 🔤 New workflow condition **Text in Image**: find photos with (or without) particular words read off signs, receipts and documents.
+
+### 🐛 Bug Fixes
+
+* ↔️ Fixed the photo details page spilling off the side of the screen in a narrow window, thanks to long file paths that refused to wrap.
+* 📌 Fixed the section menu on the photo details page covering up the first heading underneath it.
+* 🧭 Fixed the timeline losing your place when you resized the window — it now keeps the same photo in view.
+
 ## v0.37.0 — 2026-09-14
 
 ### ✨ New Features & Enhancements

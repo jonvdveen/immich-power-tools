@@ -346,6 +346,75 @@ Implementation notes worth keeping:
   an old thumbnailPath — false positives, not this bug); repaired directly
   via the Immich API before the code fix landed.
 
+## Image Info (`/assets/image-info`) — new 2026-09-26, released v0.38.0
+
+- One page per asset: capture settings, image geometry, location, people, tags,
+  albums, OCR text, visually-similar neighbours, processing timestamps, Immich
+  internals, and a raw EXIF dump. Overlays face boxes and OCR quads on the
+  preview, and computes an RGB/luma histogram client-side from that same
+  preview (Immich stores none).
+- `/api/assets/[id]/full-info` is deliberately separate from the existing
+  `[id]/detail` endpoint, which the asset info panel and Rate & Cull sit on —
+  that one is small on purpose and is on a hot path.
+- Visible for your own assets and for a partner's assets shared with you;
+  person names always come from the viewer's own `person` rows.
+
+- Verified in Chrome against the live library on 2026-09-26: overlays align,
+  the histogram reads pixels fine (the preview is same-origin through the
+  proxy), anchor jumps clear the sticky nav, and the page fits an 820px window.
+- Two CSS traps found while doing it, both worth remembering:
+  `overflow-wrap: break-word` (Tailwind `break-words`) does NOT reduce an
+  element's intrinsic min-content, so a long path still forces its column
+  wide — `overflow-wrap: anywhere` does. And `truncate` on something nothing
+  constrains never ellipsises; it just contributes the whole string's width.
+  Together those made the detail page 1131px wide at minimum.
+- The app shell's `md:grid-cols-[200px_1fr]` is the amplifier: a bare `1fr`
+  takes min-content as its floor, so one unbreakable string stretches the whole
+  document sideways. `minmax(0,1fr)` fixes it globally and measured as a no-op
+  on pages that already fit — deliberately NOT changed, since it touches every
+  module; revisit if this bites a second time.
+- The landing page is the whole library on Immich's own timeline API
+  (`/timeline/buckets` for counts, `/timeline/bucket` for ids). Counts arrive
+  up front, so every month's height is known before a thumbnail loads — that is
+  what makes the scroll bar and the date rail honest. Virtualised at two levels:
+  months are loaded and evicted, and only the rows near the viewport render
+  within a month. Month-level alone mounted 3,204 `<img>` to show about 50;
+  it is now flat at ~131 at any scroll depth.
+- Chrome's scroll-height ceiling is 33,554,428px (measured); this library uses
+  1,159,600px at 10 columns, so roughly 3M photos of headroom. Firefox's lower
+  ~17.9M still leaves ~640k at 4 columns. No need for segmented scrolling.
+- Square cells, not Immich's justified rows: `/timeline/buckets` returns counts
+  only, so exact justified heights would need per-month ratios that arrive only
+  when the month loads. Immich estimates then corrects; that trades the exact
+  up-front height model for visual fidelity. Deliberately not done.
+
+- **INFO-2 — `similar` is an exact scan per page view** (~70ms measured). Fine
+  for one asset at a time. It deliberately avoids the `clip_index` ANN index,
+  which returns near-empty results once an owner filter is applied because it
+  picks nearest across all accounts first — worth remembering before reusing
+  that query anywhere it runs in bulk.
+- **INFO-3 — OCR box overlay caps at 400 quads.** The full text is always
+  shown; only the drawing is capped.
+
+## Workflows — conditions added 2026-09-25/26, released v0.38.0
+
+- **Shape / Aspect Ratio** (`aspect_ratio`): five mutually exclusive shapes,
+  named ratios with a tolerance, or a numeric ratio range; `is` / `is not`.
+  Reads `asset.width`/`height`, which Immich has already corrected for EXIF
+  rotation — NOT `asset_exif.exifImageWidth/Height`, which are sensor
+  dimensions and get a quarter of one account's library backwards.
+- **People Count** (`person_count`): distinct people, not face detections.
+  Counts a manually-assigned person (`sourceType: 'manual'`) the same as a
+  detected one. "Named only" excludes unnamed clusters and Stranger/Rando
+  placeholders.
+- **Text in Image** (`ocr_text`): contains / does not contain / has any / has
+  none, over `ocr_search`. Both sides go through `f_unaccent` to match the
+  index expression (bitmap index scan, ~35ms).
+- All three verified by rendering the real drizzle SQL and executing it against
+  the live database; the five shape buckets sum exactly to the library, and
+  LIKE-wildcard escaping was proven (literal `100%` → 12, unescaped → 68).
+- **WF-1 — none of the three has been clicked through in the editor.**
+
 ## Import Shared (`/assets/import-shared`)
 
 - **First successful run 2026-09-14**, on Stephanie's account: one asset from
