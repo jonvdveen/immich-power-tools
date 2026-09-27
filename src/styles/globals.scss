@@ -196,3 +196,15 @@
   background-color: hsl(var(--accent));
   color: hsl(var(--accent-foreground));
 }
+/* The library timeline's scroll range is over a million pixels, so the native
+   thumb collapses to the browser's minimum size and stops reporting position
+   honestly — it looks like you are near the top when you are nowhere near it.
+   The date rail is the real control, so hide the bar that lies. */
+.no-native-scrollbar {
+  scrollbar-width: none;      /* Firefox */
+  -ms-overflow-style: none;   /* legacy Edge */
+
+  &::-webkit-scrollbar {
+    display: none;            /* Chrome, Safari */
+  }
+}

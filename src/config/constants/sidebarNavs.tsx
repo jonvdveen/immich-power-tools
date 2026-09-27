@@ -1,4 +1,4 @@
-import { CopyCheck, GalleryHorizontal, GalleryVerticalEnd, Image as ImageIcon, MapPin, MapPinX, PackageSearch, Rewind, ScanFace, Search, Settings, Share2, Star, Tags, User, Video, Workflow } from "lucide-react";
+import { CopyCheck, GalleryHorizontal, GalleryVerticalEnd, Image as ImageIcon, Info, MapPin, MapPinX, PackageSearch, Rewind, ScanFace, Search, Settings, Share2, Star, Tags, User, Video, Workflow } from "lucide-react";
 
 interface SidebarNav {
   title: string;
@@ -18,6 +18,7 @@ export const sidebarGroups: SidebarGroup[] = [
     items: [
       { title: "Find Assets", link: "/find", icon: <Search className="h-4 w-4" /> },
       { title: "Manage Albums", link: "/albums", icon: <GalleryHorizontal className="h-4 w-4" /> },
+      { title: "Image Info", link: "/assets/image-info", icon: <Info className="h-4 w-4" />, badge: "New" },
       { title: "Analytics", link: "/analytics/exif", icon: <ImageIcon className="h-4 w-4" /> },
     ],
   },

@@ -276,8 +276,19 @@ export default function AssetInfoPanel({ assetId }: AssetInfoPanelProps) {
   return (
     <div className="dark w-full max-h-[45vh] md:max-h-none md:w-[360px] md:min-w-[360px] bg-background text-foreground border-t md:border-t-0 md:border-l overflow-y-auto">
       {/* Header */}
-      <div className="p-4 pb-2">
+      <div className="flex items-center justify-between p-4 pb-2">
         <h2 className="text-lg font-semibold">Info</h2>
+        {/* This panel is the quick read; Image Info is everything, including
+            OCR, the histogram and Immich's own bookkeeping. */}
+        <a
+          href={`/assets/image-info/${assetId}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="Open the full Image Info page in a new tab"
+        >
+          Full info <ExternalLink className="h-3 w-3" />
+        </a>
       </div>
 
       <div className="px-4 pb-4 space-y-4">
