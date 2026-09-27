@@ -36,6 +36,11 @@ const OVERSCAN_MONTHS = 1;
 const OVERSCAN_PX = 400;
 /** Least vertical space, in pixels, between two year labels on the rail. */
 const TICK_GAP = 12;
+/** Page chrome below the scroll box: <main>'s 56px bottom margin plus this
+ *  page's own 16px bottom padding. Measured rather than guessed at, because a
+ *  viewport-relative height here was what made <main> overflow and put a
+ *  second scroll bar beside this one. */
+const BOTTOM_GUTTER = 72;
 
 interface IBucket {
   timeBucket: string;
@@ -72,6 +77,7 @@ export default function LibraryTimeline() {
   const [cols, setCols] = useState(0);
   const [viewportH, setViewportH] = useState(0);
   const [railH, setRailH] = useState(0);
+  const [boxH, setBoxH] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
   const [loaded, setLoaded] = useState<Record<string, string[]>>({});
   const [focused, setFocused] = useState(false);
@@ -122,6 +128,27 @@ export default function LibraryTimeline() {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
+  }, [buckets]);
+
+  // Fill exactly the space left below us, rather than guessing at it with vh.
+  // Anything taller makes <main> scroll too, and two scroll bars for one list
+  // is the bug this replaced.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let frame = 0;
+    const fit = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setBoxH(Math.max(240, Math.round(window.innerHeight - top - BOTTOM_GUTTER)));
+    };
+    fit();
+    // Once more after paint: removing our own overflow can move us up the page.
+    frame = requestAnimationFrame(fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", fit);
+    };
   }, [buckets]);
 
   const { placed, totalHeight } = useMemo(() => {
@@ -366,7 +393,8 @@ export default function LibraryTimeline() {
         tabIndex={0}
         role="region"
         aria-label="Library timeline"
-        className="no-native-scrollbar relative h-[calc(100vh-9rem)] overflow-y-auto overscroll-contain rounded-lg border bg-card/40 pr-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        style={{ height: boxH || undefined }}
+        className="no-native-scrollbar relative min-h-[240px] overflow-y-auto overscroll-contain rounded-lg border bg-card/40 pr-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
         <div style={{ height: totalHeight }} className="relative">
           {visible.map((m) => {

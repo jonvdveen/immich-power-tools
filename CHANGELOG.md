@@ -23,6 +23,7 @@ just uses the app and doesn't want to read a diff.
 * ↔️ Fixed the photo details page spilling off the side of the screen in a narrow window, thanks to long file paths that refused to wrap.
 * 📌 Fixed the section menu on the photo details page covering up the first heading underneath it.
 * 🧭 Fixed the timeline losing your place when you resized the window — it now keeps the same photo in view.
+* 📜 Fixed the second, stray scroll bar that appeared beside the real one on any page taller than the window.
 
 ## v0.37.0 — 2026-09-14
 
