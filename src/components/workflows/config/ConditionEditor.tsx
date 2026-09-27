@@ -3,6 +3,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import {
+  ASPECT_SHAPES, DEFAULT_TOLERANCE_PCT, MAX_TOLERANCE_PCT, MIN_TOLERANCE_PCT, NAMED_RATIOS,
+} from "@/lib/workflow/aspectRatio";
 import { ICondition, ConditionType, IConditionMatch } from "@/types/workflow";
 import { Plus, X, Check, Tag, Images } from "lucide-react";
 import { listPeople } from "@/handlers/api/people.handler";
@@ -34,12 +37,15 @@ const conditionTypeLabels: Record<ConditionType, string> = {
   iso_range: "ISO Range",
   focal_length: "Focal Length",
   resolution: "Resolution",
+  aspect_ratio: "Shape / Aspect Ratio",
   rating: "Rating",
   is_favorited: "Favorited",
   file_size: "File Size",
   filename: "File Name / Path",
   file_extension: "File Extension",
   face_count: "Face Count",
+  ocr_text: "Text in Image (OCR)",
+  person_count: "People Count",
   time_of_day: "Time of Day",
   album: "Album",
   not_in_album: "Not in Any Album",
@@ -518,6 +524,111 @@ function ConditionFields({ condition, onChange }: { condition: ICondition; onCha
         </div>
       );
     }
+    case "aspect_ratio": {
+      const mode = condition.mode || "shape";
+      // One toggle style for both multi-selects, matching Day of Week.
+      const chip = (active: boolean) =>
+        `text-[10px] px-1.5 py-0.5 rounded border ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`;
+      const toggle = (key: "shapes" | "ratios", value: string) => {
+        const current: string[] = condition[key] || [];
+        const next = current.includes(value)
+          ? current.filter((v: string) => v !== value)
+          : [...current, value];
+        onChange({ ...condition, [key]: next });
+      };
+
+      return (
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <Select value={mode} onValueChange={(v) => onChange({ ...condition, mode: v })}>
+              <SelectTrigger className="h-7 text-xs w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="shape">Shape</SelectItem>
+                <SelectItem value="named">Named ratio</SelectItem>
+                <SelectItem value="range">Ratio range</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={condition.match || "is"} onValueChange={(v) => onChange({ ...condition, match: v })}>
+              <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="is">Is</SelectItem>
+                <SelectItem value="is_not">Is not</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {mode === "shape" && (
+            <>
+              <div className="flex gap-1 flex-wrap">
+                {ASPECT_SHAPES.map((shape) => (
+                  <button
+                    key={shape.value}
+                    type="button"
+                    title={shape.hint}
+                    className={chip((condition.shapes || []).includes(shape.value))}
+                    onClick={() => toggle("shapes", shape.value)}
+                  >
+                    {shape.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                Each photo is exactly one shape — a panorama does not also count as landscape.
+              </p>
+            </>
+          )}
+
+          {mode === "named" && (
+            <>
+              <div className="flex gap-1 flex-wrap">
+                {NAMED_RATIOS.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    title={`≈ ${r.ratio.toFixed(2)}:1`}
+                    className={chip((condition.ratios || []).includes(r.value))}
+                    onClick={() => toggle("ratios", r.value)}
+                  >
+                    {r.value}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">within ±</span>
+                <Input
+                  className="h-7 text-xs w-16"
+                  type="number"
+                  min={MIN_TOLERANCE_PCT}
+                  max={MAX_TOLERANCE_PCT}
+                  step="any"
+                  value={condition.tolerancePct ?? DEFAULT_TOLERANCE_PCT}
+                  onChange={(e) => onChange({
+                    ...condition,
+                    tolerancePct: e.target.value === "" ? undefined : parseFloat(e.target.value),
+                  })}
+                />
+                <span className="text-xs text-muted-foreground">%</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                Orientation-agnostic: a 3:2 frame shot in portrait still matches 3:2.
+              </p>
+            </>
+          )}
+
+          {mode === "range" && (
+            <>
+              <div className="flex items-center gap-2">
+                <Input className="h-7 text-xs" type="number" min={1} step="any" placeholder="Min" value={condition.min ?? ""} onChange={(e) => onChange({ ...condition, min: e.target.value === "" ? undefined : parseFloat(e.target.value) })} />
+                <Input className="h-7 text-xs" type="number" min={1} step="any" placeholder="Max" value={condition.max ?? ""} onChange={(e) => onChange({ ...condition, max: e.target.value === "" ? undefined : parseFloat(e.target.value) })} />
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                Long edge ÷ short edge, so always 1 or more. 16:9 ≈ 1.78, panorama ≈ 2+.
+              </p>
+            </>
+          )}
+        </div>
+      );
+    }
     case "is_favorited":
       return (
         <Select value={condition.value === false ? "false" : "true"} onValueChange={(v) => onChange({ ...condition, value: v === "true" })}>
@@ -572,12 +683,63 @@ function ConditionFields({ condition, onChange }: { condition: ICondition; onCha
           <Input className="h-7 text-xs" placeholder="e.g. png, gif, heic" value={condition.extensions || ""} onChange={(e) => onChange({ ...condition, extensions: e.target.value })} />
         </div>
       );
+    case "ocr_text": {
+      const m = condition.match || "contains";
+      return (
+        <div className="space-y-2">
+          <Select value={m} onValueChange={(v) => onChange({ ...condition, match: v })}>
+            <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="contains">Contains</SelectItem>
+              <SelectItem value="not_contains">Does not contain</SelectItem>
+              <SelectItem value="has_text">Has any text</SelectItem>
+              <SelectItem value="no_text">Has no text</SelectItem>
+            </SelectContent>
+          </Select>
+          {(m === "contains" || m === "not_contains") && (
+            <Input
+              className="h-7 text-xs"
+              placeholder="e.g. receipt, boarding pass"
+              value={condition.text || ""}
+              onChange={(e) => onChange({ ...condition, text: e.target.value })}
+            />
+          )}
+          <p className="text-[10px] text-muted-foreground">
+            Words Immich read <em>inside</em> the picture — signs, screenshots, receipts,
+            whiteboards. Accent-insensitive. &ldquo;Does not contain&rdquo; also matches
+            photos with no text at all.
+          </p>
+        </div>
+      );
+    }
     case "face_count":
       return (
         <div className="flex items-center gap-2">
           <Input className="h-7 text-xs w-20" type="number" min={0} placeholder="Min" value={condition.min ?? ""} onChange={(e) => onChange({ ...condition, min: e.target.value === "" ? undefined : parseInt(e.target.value) })} />
           <Input className="h-7 text-xs w-20" type="number" min={0} placeholder="Max" value={condition.max ?? ""} onChange={(e) => onChange({ ...condition, max: e.target.value === "" ? undefined : parseInt(e.target.value) })} />
           <span className="text-xs text-muted-foreground">faces</span>
+        </div>
+      );
+    case "person_count":
+      return (
+        <div className="space-y-2">
+          <Select value={condition.scope || "any"} onValueChange={(v) => onChange({ ...condition, scope: v })}>
+            <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any identified person</SelectItem>
+              <SelectItem value="named">Named people only</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="flex items-center gap-2">
+            <Input className="h-7 text-xs w-20" type="number" min={0} placeholder="Min" value={condition.min ?? ""} onChange={(e) => onChange({ ...condition, min: e.target.value === "" ? undefined : parseInt(e.target.value) })} />
+            <Input className="h-7 text-xs w-20" type="number" min={0} placeholder="Max" value={condition.max ?? ""} onChange={(e) => onChange({ ...condition, max: e.target.value === "" ? undefined : parseInt(e.target.value) })} />
+            <span className="text-xs text-muted-foreground">people</span>
+          </div>
+          <p className="text-[10px] text-muted-foreground">
+            Counts different people, not face detections — someone you assigned by hand counts
+            even though Immich never found a face. &ldquo;Named only&rdquo; ignores unnamed clusters
+            and Stranger/Rando placeholders.
+          </p>
         </div>
       );
     case "time_of_day":

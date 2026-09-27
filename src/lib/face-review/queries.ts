@@ -25,7 +25,8 @@ import {
 } from "@/lib/face-review/cluster";
 import { IFaceCluster, IFaceReviewFace, IFaceReviewScope } from "@/types/faceReview";
 
-export const STRANGER_PREFIXES = ["Stranger ", "Rando "] as const;
+export { STRANGER_PREFIXES } from "@/config/constants/people";
+import { STRANGER_PREFIXES } from "@/config/constants/people";
 
 /**
  * Only faces on assets the owner can actually SEE belong in review. Immich

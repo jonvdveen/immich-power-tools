@@ -1,3 +1,4 @@
+import { ASPECT_SHAPES, DEFAULT_TOLERANCE_PCT } from "@/lib/workflow/aspectRatio";
 import { ICondition, ConditionType } from "@/types/workflow";
 
 const conditionTypeLabels: Record<ConditionType, string> = {
@@ -18,12 +19,15 @@ const conditionTypeLabels: Record<ConditionType, string> = {
   iso_range: "ISO Range",
   focal_length: "Focal Length",
   resolution: "Resolution",
+  aspect_ratio: "Shape",
   rating: "Rating",
   is_favorited: "Favorited",
   file_size: "File Size",
   filename: "File Name / Path",
   file_extension: "Extension",
   face_count: "Faces",
+  ocr_text: "Text in image",
+  person_count: "People",
   time_of_day: "Time of Day",
   album: "Album",
   not_in_album: "Not in Any Album",
@@ -53,6 +57,41 @@ export function formatConditionSummary(c: ICondition): string {
     }
     case "person_unnamed":
       return label;
+    case "ocr_text": {
+      const m = c.match || "contains";
+      if (m === "has_text") return `${label}: any`;
+      if (m === "no_text") return `${label}: none`;
+      if (!c.text) return `${label}: (empty)`;
+      return `${label} ${m === "not_contains" ? "≠" : "∋"} "${c.text}"`;
+    }
+    case "person_count": {
+      const scope = c.scope === "named" ? " (named)" : "";
+      const { min, max } = c;
+      if (min == null && max == null) return `${label}${scope}`;
+      const range = min != null && max != null
+        ? (min === max ? `= ${min}` : `${min}–${max}`)
+        : min != null ? `≥ ${min}` : `≤ ${max}`;
+      return `${label}${scope} ${range}`;
+    }
+    case "aspect_ratio": {
+      const not = c.match === "is_not" ? " not" : "";
+      const mode = c.mode || "shape";
+      if (mode === "named") {
+        const ratios: string[] = c.ratios || [];
+        if (ratios.length === 0) return `${label}: (none selected)`;
+        return `${label}${not}: ${ratios.join(", ")} ±${c.tolerancePct ?? DEFAULT_TOLERANCE_PCT}%`;
+      }
+      if (mode === "range") {
+        const { min, max } = c;
+        if (min == null && max == null) return `${label}: (no range)`;
+        const range = min != null && max != null ? `${min}–${max}` : min != null ? `≥ ${min}` : `≤ ${max}`;
+        return `${label}${not}: ratio ${range}`;
+      }
+      const shapes: string[] = (c.shapes || [])
+        .map((v: string) => ASPECT_SHAPES.find((s) => s.value === v)?.label ?? v);
+      if (shapes.length === 0) return `${label}: (none selected)`;
+      return `${label}${not}: ${shapes.join(", ")}`;
+    }
     case "tag": {
       const values: string[] = c.tagValues || [];
       const match = matchLabels[c.match] || c.match || "any of";

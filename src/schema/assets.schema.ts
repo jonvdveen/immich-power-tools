@@ -22,6 +22,11 @@ export const assets = pgTable('asset', {
   isExternal: boolean('isExternal').default(false).notNull(),
   deletedAt: timestamp('deletedAt', { withTimezone: true }),
   localDateTime: timestamp('localDateTime', { withTimezone: true }).notNull(),
+  /** Displayed dimensions, already corrected for EXIF rotation by Immich —
+   *  unlike asset_exif.exifImageWidth/Height, which are what the sensor saw.
+   *  See lib/workflow/aspectRatio.ts. */
+  width: integer('width'),
+  height: integer('height'),
   stackId: uuid('stackId'),
   duplicateId: uuid('duplicateId'),
 });

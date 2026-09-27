@@ -1,6 +1,11 @@
 import { SQL, and, or, eq, ne, gte, lte, isNull, sql } from "drizzle-orm";
+import { STRANGER_PREFIXES } from "@/config/constants/people";
 import { assets } from "@/schema/assets.schema";
 import { exif } from "@/schema";
+import {
+  IAspectShape, PANORAMA_MIN, SQUARE_MAX,
+  clampTolerancePct, isAspectShape, ratioOf,
+} from "@/lib/workflow/aspectRatio";
 import { ICondition, IConditionMatch } from "@/types/workflow";
 import { subDays } from "date-fns";
 
@@ -122,6 +127,72 @@ function buildSingleCondition(c: ICondition, ownerId: string): SQL | undefined {
       return parts.length > 0 ? and(...parts)! : undefined;
     }
 
+    case "aspect_ratio": {
+      // asset.width/height, NOT asset_exif.exifImageWidth/Height. The EXIF pair
+      // is what the sensor recorded: on a photo carrying a rotate-90 flag it
+      // says landscape while the picture is portrait on screen (measured: one
+      // account here has 26,518 such assets). Immich already does that
+      // correction and stores the answer on the asset, so use its answer
+      // rather than re-deriving one — which also sidesteps the 67 rows on this
+      // instance whose `orientation` is unparseable junk like '39715'.
+      const w = sql`${assets.width}::numeric`;
+      const h = sql`${assets.height}::numeric`;
+      // NULLIF, not a width>0 guard: Postgres is free to reorder AND operands,
+      // so a guard would not reliably stop a divide-by-zero. A zero or missing
+      // edge makes the ratio NULL, and NULL fails every comparison — which is
+      // also the right answer for "is not", since a photo with no dimensions
+      // is neither this shape nor not this shape.
+      const ratio = sql`(GREATEST(${w}, ${h}) / NULLIF(LEAST(${w}, ${h}), 0))`;
+
+      const mode = c.mode || "shape";
+      let inner: SQL | undefined;
+
+      if (mode === "shape") {
+        const shapes: IAspectShape[] = (c.shapes || []).filter(isAspectShape);
+        if (shapes.length === 0) return undefined;
+        // Mutually exclusive by construction: the square band, the two
+        // sub-panorama orientations, and the two panorama orientations.
+        // Each clause is parenthesised itself. Drizzle brackets the `or()` as a
+        // whole but not its operands, so these would otherwise be held together
+        // only by AND binding tighter than OR — correct today, and silently
+        // wrong the day one of them needs an OR inside it.
+        const clauseFor = (shape: IAspectShape): SQL => {
+          switch (shape) {
+            case "square":
+              return sql`(${ratio} <= ${SQUARE_MAX})`;
+            case "portrait":
+              return sql`(${ratio} > ${SQUARE_MAX} AND ${ratio} < ${PANORAMA_MIN} AND ${h} > ${w})`;
+            case "landscape":
+              return sql`(${ratio} > ${SQUARE_MAX} AND ${ratio} < ${PANORAMA_MIN} AND ${w} > ${h})`;
+            case "panoramic":
+              return sql`(${ratio} >= ${PANORAMA_MIN} AND ${w} > ${h})`;
+            case "tall_panoramic":
+              return sql`(${ratio} >= ${PANORAMA_MIN} AND ${h} > ${w})`;
+          }
+        };
+        inner = or(...shapes.map(clauseFor));
+      } else if (mode === "named") {
+        const names: string[] = (c.ratios || []).filter((n: string) => ratioOf(n) !== undefined);
+        if (names.length === 0) return undefined;
+        const tol = clampTolerancePct(c.tolerancePct) / 100;
+        inner = or(
+          ...names.map((name: string) => {
+            const target = ratioOf(name)!;
+            return sql`abs(${ratio} - ${target}) <= ${target * tol}`;
+          })
+        );
+      } else {
+        const parts: SQL[] = [];
+        if (c.min !== undefined && c.min !== null) parts.push(sql`${ratio} >= ${c.min}`);
+        if (c.max !== undefined && c.max !== null) parts.push(sql`${ratio} <= ${c.max}`);
+        if (parts.length === 0) return undefined;
+        inner = and(...parts);
+      }
+
+      if (!inner) return undefined;
+      return c.match === "is_not" ? sql`NOT (${inner})` : inner;
+    }
+
     case "file_size": {
       // min/max in megabytes (fractional allowed)
       const parts: SQL[] = [];
@@ -160,11 +231,67 @@ function buildSingleCondition(c: ICondition, ownerId: string): SQL | undefined {
         : sql`${extExpr} IN (${sql.raw(list)})`;
     }
 
+    case "ocr_text": {
+      // Text Immich's OCR read INSIDE the photo — signs, screenshots, receipts,
+      // whiteboards. `ocr_search` is the per-asset concatenation; `asset_ocr`
+      // holds the individual boxes and is not what you want to search.
+      //
+      // Both sides go through f_unaccent because that is exactly how
+      // idx_ocr_search_text is defined — matching the index expression is what
+      // keeps this a bitmap index scan (measured 35ms) instead of a full scan,
+      // and it also makes "cafe" find "café".
+      const match = c.match || "contains";
+      const hasAnyText = sql`EXISTS (SELECT 1 FROM "ocr_search" o WHERE o."assetId" = ${assets.id} AND o.text <> '')`;
+      if (match === "has_text") return hasAnyText;
+      if (match === "no_text") return sql`NOT (${hasAnyText})`;
+
+      const needle = (c.text || "").trim();
+      if (!needle) return undefined;
+      // Escape LIKE wildcards so typed text is matched literally.
+      const pattern = `%${needle.replace(/([\\%_])/g, "\\$1")}%`;
+      const hit = sql`EXISTS (SELECT 1 FROM "ocr_search" o
+                               WHERE o."assetId" = ${assets.id}
+                                 AND f_unaccent(o.text) ILIKE f_unaccent(${pattern}))`;
+      // "Does not contain" deliberately includes photos with no text at all —
+      // a photo with nothing written on it does not contain the word either.
+      return match === "not_contains" ? sql`NOT (${hit})` : hit;
+    }
+
     case "face_count": {
       const faceCount = sql`(SELECT count(*) FROM "asset_face" af WHERE af."assetId" = ${assets.id} AND af."deletedAt" IS NULL AND af."isVisible" = true)`;
       const parts: SQL[] = [];
       if (c.min !== undefined && c.min !== null) parts.push(sql`${faceCount} >= ${c.min}`);
       if (c.max !== undefined && c.max !== null) parts.push(sql`${faceCount} <= ${c.max}`);
+      return parts.length > 0 ? and(...parts)! : undefined;
+    }
+
+    case "person_count": {
+      // PEOPLE, not detections. Face Count answers "how many faces did Immich
+      // find"; this answers "how many different people are in the photo".
+      // They diverge on ~15% of a real library: a detection nobody has
+      // assigned counts as a face and not as a person, two detections of the
+      // same person count twice as faces and once here, and a person you added
+      // by hand — sourceType 'manual', no detection involved — counts here
+      // exactly like a detected one.
+      //
+      // Owner-scoped on the named variant: since Immich 3.x a person group
+      // carries one `person` row per user who named it, so an unscoped join
+      // would let a partner's naming decide what YOUR photo contains.
+      const visible = sql`af."deletedAt" IS NULL AND af."isVisible" = true`;
+      const personCount =
+        c.scope === "named"
+          ? sql`(SELECT count(DISTINCT af."personGroupId") FROM "asset_face" af
+                   JOIN "person" p ON p."personGroupId" = af."personGroupId" AND p."ownerId" = ${ownerId}
+                  WHERE af."assetId" = ${assets.id} AND ${visible}
+                    AND p.name <> ''
+                    AND p.name NOT LIKE ${STRANGER_PREFIXES[0] + "%"}
+                    AND p.name NOT LIKE ${STRANGER_PREFIXES[1] + "%"})`
+          : sql`(SELECT count(DISTINCT af."personGroupId") FROM "asset_face" af
+                  WHERE af."assetId" = ${assets.id} AND ${visible}
+                    AND af."personGroupId" IS NOT NULL)`;
+      const parts: SQL[] = [];
+      if (c.min !== undefined && c.min !== null) parts.push(sql`${personCount} >= ${c.min}`);
+      if (c.max !== undefined && c.max !== null) parts.push(sql`${personCount} <= ${c.max}`);
       return parts.length > 0 ? and(...parts)! : undefined;
     }
 

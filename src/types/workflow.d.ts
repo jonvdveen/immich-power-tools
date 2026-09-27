@@ -54,9 +54,9 @@ export type ConditionType =
   | "date_range" | "date_relative" | "day_of_week"
   | "camera_make" | "camera_model" | "lens"
   | "asset_type" | "iso_range" | "focal_length"
-  | "rating" | "is_favorited" | "resolution"
+  | "rating" | "is_favorited" | "resolution" | "aspect_ratio"
   | "file_size" | "filename" | "file_extension"
-  | "face_count" | "time_of_day"
+  | "face_count" | "person_count" | "time_of_day" | "ocr_text"
   | "album"
   | "not_in_album" | "not_in_specific_album";
 
